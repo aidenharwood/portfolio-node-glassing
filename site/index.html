@@ -18,13 +18,14 @@
 <main>
   <section>
     <div class="target">
-      <small id="sector"></small>
+      <button id="chart" aria-label="Open sector map"><small id="sector"></small><span id="route"></span><b>›</b></button>
       <h2 id="planet"></h2>
       <div class="track"><div id="bar"></div></div>
       <div class="integrity">Integrity <span id="health"></span></div>
     </div>
     <button id="fire" aria-label="Fire at planet"></button>
     <div id="weak" aria-hidden="true"><i></i></div>
+    <button hidden id="comet" aria-label="Collect comet energy"><i></i></button>
     <div id="toast" role="status"></div>
     <div class="controls">
       <div id="hint">Hit the gold target for 4× damage</div>
@@ -41,7 +42,7 @@
     <div id="list"></div>
   </aside>
 </main>
-<dialog>
+<dialog id="manual">
   <button id="close" aria-label="Close">×</button>
   <small>Flight manual</small><h2>Glassing</h2>
   <p>Tap the planet or press Space to fire. Hold to fire continuously or drag sideways to rotate. Each point of damage earns one energy.</p>
@@ -49,8 +50,17 @@
   <p>Buy a plasma lance for automatic fire. Every ten of the same weapon doubles its output. Overcharge amplifies all damage tenfold for 15 seconds, once a minute.</p>
   <p>Every fifth world is a fortress worth three matter. Other worlds grant one. Research boosts damage for this run. Collapse after ten worlds to earn permanent bonuses.</p>
   <p>To next 10 buys as many levels as you can afford up to the next multiple of ten. The doubling bonus applies to automated weapons.</p>
+  <p>Tap the orbit markers above the planet name to see the sector map. Catch a cyan comet for the greater of 12 taps or 15 seconds of base fleet damage in energy.</p>
+  <p>Clear the first fortress to unlock automatic Overcharge in Research. It works offline and stays unlocked across collapses. Every collapse now starts you with a plasma lance.</p>
   <p id="record"></p><p id="storage">Saves on this device. Your fleet fights for up to eight hours away.</p>
   <a href="/">All games ↗</a>
+</dialog>
+<dialog id="atlas" aria-labelledby="region">
+  <button id="back" aria-label="Close sector map">×</button>
+  <small id="mapTitle"></small><h2 id="region"></h2>
+  <ol id="worlds"></ol>
+  <div id="objective"></div>
+  <button id="resume">Return to orbit</button>
 </dialog>
 <script type="module" src="./game.js"></script>
 </body></html>

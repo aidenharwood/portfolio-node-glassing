@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fresh,hit,power,hp,buy,advance,reward,dps,aimedShot,upgrade,bundle,purchase} from '../site/model.js'
+import {activate,autoUnlocked,cometValue,collapse,fresh,hit,power,hp,buy,advance,reward,dps,aimedShot,upgrade,bundle,purchase} from '../site/model.js'
 
 test('five taps buy automation',()=>{
   const s=fresh()
@@ -71,4 +71,41 @@ test('bulk buys stop at the next ten and charge each individual price',()=>{
   s.energy=1e6
   assert.equal(purchase(s,0,true),8)
   assert.equal(dps(s),20)
+})
+
+
+test('auto Overcharge requires a cleared fortress and accounts for partial cycles',()=>{
+  const s=fresh()
+  s.fleet[0]=1
+  s.auto=true
+  assert.equal(advance(s,s.time+1000).amount,1)
+  s.total=5
+  const start=s.time
+  assert.equal(advance(s,start+65000).amount,245)
+  assert.equal(s.until,start+75000)
+  assert.equal(s.ready,start+120000)
+  assert.equal(advance(s,start+80000).amount,105)
+})
+test('automatic mode honours an existing manual boost and the offline cap',()=>{
+  const s=fresh(0,6)
+  s.fleet[0]=1
+  activate(s)
+  advance(s,s.time+5000)
+  s.auto=true
+  assert.equal(advance(s,s.time+60000).amount,195)
+  assert.equal(advance(s,s.time+86400000).amount,28800*3.25)
+})
+test('collapse retains automation and starts a new fleet',()=>{
+  const s=fresh(0,10)
+  s.n=10
+  s.auto=true
+  s.research=4
+  const next=collapse(s)
+  assert.ok(autoUnlocked(next)&&next.auto)
+  assert.equal(next.n,0)
+  assert.equal(next.research,0)
+  assert.equal(dps(next),1.5)
+  assert.equal(cometValue(next),54)
+  next.fleet[0]=5
+  assert.equal(cometValue(next),113)
 })

@@ -23,3 +23,9 @@ The default renderer draws cached crater stamps and uses a 512 × 256 terrain at
 Hold the planet to fire, or tap the gold reticle for quadruple damage. With a fleet, three reticle hits separated by at most eight seconds add a two-second volley. Normal taps preserve the chain. A fortress appears every five worlds, with 60% more integrity and triple matter, including during offline play.
 
 The arsenal can buy one level or buy up to the next multiple of ten. Each ten of a weapon doubles its output. Research offers all-round damage, a fleet multiplier or a share of fleet damage on every tap. Research resets on collapse. Existing saves need no conversion.
+
+## Sector map and automation
+
+Tap the five markers above the planet to inspect your route, fortress rewards and current world ETA at base DPS. Ring arcs are cached separately in front of and behind the globe. Cyan comets offer optional energy for players in the foreground.
+
+After five lifetime clears, enable Auto Overcharge in Research. It respects the current cooldown and integrates repeated 15-second boosts without simulating individual frames. The eight-hour offline cap still applies. Collapse keeps the setting and starts the next run with one free plasma lance.

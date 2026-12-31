@@ -35,7 +35,48 @@ function glow(c,x,y,r,color) {
   c.fillStyle=g
   c.fillRect(x-r,y-r,r*2,r*2)
 }
-canvas.before(background,globe)
+const farRing=layer(1,1),nearRing=layer(1,1)
+canvas.before(background,farRing.canvas,globe,nearRing.canvas)
+// Separate front/back arcs preserve occlusion without redrawing the belt every frame.
+function environment(n){
+  const sector=Math.floor(n/5)
+  background.style.filter='hue-rotate('+[0,82,-56,-22,127,41][sector%6]+'deg)'
+  const visible=n%5===1||n%5===3
+  const tilt=n%5===1?-.33:.36
+  const rand=random(812+n)
+  const palette=world(n).type[2]
+  for(const context of [farRing,nearRing]){
+    const c=context.canvas
+    c.hidden=!visible
+    if(!visible)continue
+    const scale=Math.min(1.5,devicePixelRatio)
+    c.width=Math.ceil(r*3.1*scale)
+    c.height=Math.ceil(r*1.9*scale)
+    Object.assign(c.style,{left:x-1.55*r+'px',top:y-.95*r+'px',width:3.1*r+'px',height:1.9*r+'px'})
+    context.scale(scale,scale)
+    context.translate(1.55*r,.95*r)
+    context.rotate(tilt)
+    context.scale(1,.26)
+    const start=context===nearRing?0:Math.PI
+    for(let j=0;j<44;j++){
+      if(j===9||j===10||j===31)continue
+      const dist=r*(1.07+.009*j)
+      const colour=j%3?'rgb('+palette+')':'#f7eaff'
+      context.globalAlpha=.18+rand()*.42
+      context.strokeStyle=colour
+      context.lineWidth=r*.009
+      context.beginPath()
+      context.arc(0,0,dist,start,start+Math.PI)
+      context.stroke()
+    }
+    context.fillStyle='#fff7d9'
+    for(let i=0;i<180;i++){
+      const a=start+rand()*Math.PI,dist=r*(1.06+rand()*.44)
+      context.globalAlpha=rand()*.65
+      context.fillRect(Math.cos(a)*dist,Math.sin(a)*dist,1,4)
+    }
+  }
+}
 try {gpu=createGlobe(globe,width,height)} catch {}
 function software(){
   const fallback=document.createElement('canvas')
@@ -109,6 +150,8 @@ function resize() {
   size=Math.min(gpu?480:360,Math.ceil(r*2*Math.min(devicePixelRatio,2)))
   Object.assign(globe.style,{left:x-r+'px',top:y-r+'px',width:r*2+'px',height:r*2+'px'})
   globe.width=globe.height=size
+  section.style.setProperty("--travel",box.width+"px")
+  if(current>=0)environment(current)
   dirty=true
   if(!gpu){
     // Cache the lighting once. The CPU path only composites images during play.
@@ -153,6 +196,7 @@ function install(data){
 }
 function startWorld(n){
   current=n
+  environment(n)
   const w=world(n)
   seed=w.seed
   ready=false

@@ -56,9 +56,37 @@ export function hit(s,amount) {
   }
   return s.n-start
 }
+export const autoUnlocked=s=>s.total>=5
+export const cometValue=s=>Math.ceil(Math.max(12*power(s),15*dps(s)))
+export function collapse(s){
+  if(!reward(s))return s
+  const next=fresh(s.entropy+reward(s),s.total)
+  next.fleet[0]=1
+  next.auto=!!s.auto
+  return next
+}
+export function activate(s){
+  if(s.time<s.ready)return false
+  s.until=s.time+15000
+  s.ready=s.time+60000
+  return true
+}
+// Integrate repeated boosts arithmetically, including partial cycles at both ends.
+// Time beyond the offline cap advances the cooldown without awarding damage.
+function boostedTime(s,elapsed,now){
+  const active=Math.max(0,Math.min(elapsed,s.until-s.time))
+  if(!s.auto||!autoUnlocked(s))return active
+  const first=Math.max(s.time,s.ready)
+  if(now<first)return active
+  const duration=Math.max(0,s.time+elapsed-first)
+  const latest=first+Math.floor((now-first)/60000)*60000
+  s.until=latest+15000
+  s.ready=latest+60000
+  return active+Math.floor(duration/60000)*15000+Math.min(duration%60000,15000)
+}
 export function advance(s,now) {
   const elapsed=Math.min(28800000,Math.max(0,now-s.time))
-  const boosted=Math.max(0,Math.min(elapsed,s.until-s.time))
+  const boosted=boostedTime(s,elapsed,now)
   const amount=dps(s)*(elapsed+boosted*9)/1000
   s.time=now
   return {amount, worlds:hit(s,amount), elapsed}
