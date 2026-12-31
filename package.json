@@ -1,0 +1,8 @@
+{
+  "name": "portfolio-node-glassing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --check site/game.js && node --check site/scene.js && node --test"
+  }
+}

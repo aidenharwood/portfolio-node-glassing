@@ -1,1 +1,13 @@
-# portfolio-node-glassing
+# Glassing
+
+A touch-first orbital idle game for [the games portal](https://games.aidenharwood.uk/glassing/). Tap or click to fire, drag to rotate and spend 15 energy on a plasma lance to automate damage. Open the flight manual with the question mark.
+
+## Development
+
+Serve the static files with `python3 -m http.server 8080 -d site` and open http://localhost:8080/. Run `npm test` with Node 24. No external assets or runtime dependencies.
+
+The simulation in site/model.js integrates damage using elapsed time. The browser stores progress under glassing.v1 in localStorage, including up to 80 recent impacts. Offline time is capped at eight hours. The renderer projects seeded terrain onto a sphere using Canvas 2D. Firing effects are sampled independently of DPS.
+
+## Release
+
+Push to main to run tests and call portfolio-games' reusable deployment workflow. The non-root nginx image serves relative URLs behind Traefik. The workflow publishes game.yaml to portfolio-helm-website and Argo CD applies the chart. On first release, set the GHCR package to public and rerun the release job. The cover lives in portfolio-games at public/covers/glassing.webp.

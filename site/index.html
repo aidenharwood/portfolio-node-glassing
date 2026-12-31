@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Glassing · Orbital command</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="space"></canvas>
+<header>
+  <h1><svg viewBox="0 0 40 40"><path fill="currentColor" d="M20 2 38 34 23 27 20 16 17 27 2 34Z M16 32 20 29 24 32 20 38Z"/></svg>GLASSING</h1>
+  <div class="resource"><b>ϟ</b><span>Energy<strong id="energy">0</strong></span></div>
+  <div class="resource matter"><b>◆</b><span>Matter<strong id="matter">0</strong></span></div>
+  <button id="sound" aria-label="Toggle sound">Sound off</button>
+  <button id="info" aria-label="Flight manual">?</button>
+</header>
+<main>
+  <section>
+    <div class="target">
+      <small id="sector"></small>
+      <h2 id="planet"></h2>
+      <div class="track"><div id="bar"></div></div>
+      <div class="integrity">Integrity <span id="health"></span></div>
+    </div>
+    <button id="fire" aria-label="Fire at planet"></button>
+    <div id="toast" role="status"></div>
+    <div class="controls">
+      <div id="hint">Tap planet to fire · Drag to rotate</div>
+      <div class="stats">
+        <span>Per tap<strong id="power"></strong></span>
+        <button id="boost">Overcharge</button>
+        <span>Fleet DPS<strong id="rate"></strong></span>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <nav><button>Arsenal</button><button>Research</button><button>Collapse</button></nav>
+    <div id="list"></div>
+  </aside>
+</main>
+<dialog>
+  <button id="close" aria-label="Close">×</button>
+  <small>Flight manual</small><h2>Glassing</h2>
+  <p>Tap the planet or press Space to fire. Drag sideways to turn it. Each point of damage earns one energy.</p>
+  <p>Buy a plasma lance for automatic fire. Every ten of the same weapon doubles its output. Overcharge amplifies all damage tenfold for 15 seconds, once a minute.</p>
+  <p>Each shattered world grants one matter. Research boosts damage for this run. Collapse after ten worlds to earn permanent bonuses.</p>
+  <p id="record"></p><p id="storage">Saves on this device. Your fleet fights for up to eight hours away.</p>
+  <a href="/">All games ↗</a>
+</dialog>
+<script type="module" src="./game.js"></script>
+</body></html>
