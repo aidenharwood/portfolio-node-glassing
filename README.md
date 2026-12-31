@@ -17,3 +17,9 @@ Push to main to run tests and call portfolio-games' reusable deployment workflow
 Run the development server above. With Playwright and Chromium installed, run `node tools/benchmark.cjs` in another terminal. Set CHROMIUM_PATH to use a system browser. Each run loads 80 scars and ten active weapon classes in an isolated context. The script measures JavaScript callback time over 3.2 seconds, first with WebGL allowed, then disabled. These timings exclude GPU presentation and do not predict a particular phone's frame rate.
 
 The default renderer draws cached crater stamps and uses a 512 × 256 terrain atlas. A worker builds detailed maps for the current and upcoming worlds. The opening preview stays interactive while it works. Production builds place the modules and worker in a content-versioned directory.
+
+## Targeting and progression
+
+Hold the planet to fire, or tap the gold reticle for quadruple damage. With a fleet, three reticle hits separated by at most eight seconds add a two-second volley. Normal taps preserve the chain. A fortress appears every five worlds, with 60% more integrity and triple matter, including during offline play.
+
+The arsenal can buy one level or buy up to the next multiple of ten. Each ten of a weapon doubles its output. Research offers all-round damage, a fleet multiplier or a share of fleet damage on every tap. Research resets on collapse. Existing saves need no conversion.

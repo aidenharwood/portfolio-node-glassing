@@ -3,10 +3,10 @@ WORKDIR /app
 COPY site/ ./
 # Keep all module imports and the terrain worker on one release, even behind a cache.
 RUN set -eu; \
-    version="$(sha256sum *.js | sha256sum | cut -c1-16)"; \
+    version="$(sha256sum *.js *.css | sha256sum | cut -c1-16)"; \
     mkdir "render-$version"; \
-    mv *.js "render-$version/"; \
-    sed -i "s|[.]/game.js|./render-$version/game.js|" index.html
+    mv *.js *.css "render-$version/"; \
+    sed -i "s|[.]/game.js|./render-$version/game.js|;s|[.]/style.css|./render-$version/style.css|" index.html
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

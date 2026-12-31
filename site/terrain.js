@@ -20,15 +20,30 @@ export function terrain(w,opaque=false) {
   for(let k=4;k<=256;k*=2)octave(k,(4/k)**.69)
   const [name,sea,land]=w.type
   const rgb=new Uint8ClampedArray(W*H*4),lines=new Uint8Array(W*H)
+  const molten=opaque?new Uint8ClampedArray(rgb.length):null
   for(let i=0;i<field.length;i++){
     const h=field[i]-(name==='Oceanic'?.22:0)
     const base=h>0?land:sea, lat=Math.abs(i/field.length-.5)*2
     const snow=clamp((lat-.79+h*.16)*10)
-    const cloud=clamp((field[(i+130187)%field.length]+.038*Math.sin(i/W*.17)-.18)*3.3)*.86
+    const cloud=clamp((field[(i+86332)%field.length]+.038*Math.sin(i/W*.17)-.11)*3.6)*.89
     const rock=h>0?1+(field[i]-field[(i-1)&(field.length-1)])*8+rand()*.24:clamp(1+h)*.68+.28
     for(let c=0;c<3;c++)rgb[i*4+c]=(base[c]*rock*(1-snow)+234*snow)*(1-cloud)+245*cloud
-    rgb[i*4+3]=opaque?255:h>0&&h<.18&&rand()<.095?rand()*255:0
+    const city=h>0&&h<.18&&rand()<.095?rand()*255:0
+    rgb[i*4+3]=opaque?255:city
     lines[i]=Math.min(255,Math.abs(field[(i+53000)%field.length])*500)
+    if(opaque){
+      const j=i*4
+      if(city>125){
+        rgb[j]=255
+        rgb[j+1]=198
+        rgb[j+2]=95
+      }
+      const lava=clamp(1-lines[i]/46)
+      molten[j]=66+lava*230
+      molten[j+1]=8+lava*127
+      molten[j+2]=16+lava*18
+      molten[j+3]=240
+    }
   }
-  return {rgb,lines}
+  return {rgb,lines,molten}
 }

@@ -1,4 +1,4 @@
-import {guns,world,fresh,hp,price,output,dps,power,reward,buy,hit,advance} from './model.js'
+import {guns,world,fresh,hp,output,dps,power,reward,advance,techs,upgrade,fortress,bundle,purchase,aimedShot} from './model.js'
 import {strike,explode,turn,render} from './scene.js'
 
 const $=id=>document.getElementById(id)
@@ -39,37 +39,72 @@ $('info').onclick=()=>{
   manual.showModal()
 }
 $('close').onclick=()=>manual.close()
+function bounty(count){
+  return count+2*(Math.floor(s.n/5)-Math.floor((s.n-count)/5))
+}
 function destroyed(count){
   if(!count)return
   explode()
   fx(135,.85)
-  notice(world(s.n-1).name+' glassed · +'+count+' matter')
+  notice(world(s.n-1).name+' glassed · +'+bounty(count)+' matter')
 }
 function tick(){
   const {worlds,amount,elapsed}=advance(s,Date.now())
-  if(elapsed>30000&&amount)notice('Away · +'+fmt(amount)+' energy · +'+worlds+' matter')
+  if(elapsed>30000&&amount)notice('Away · +'+fmt(amount)+' energy · +'+bounty(worlds)+' matter')
   else destroyed(worlds)
 }
 const factor=()=>Date.now()<s.until?10:1
-function shoot(a=0,b=0){
+let chain=0,expires=0,targetWorld=-1,spot={a:0,b:0},batch=false
+const field=document.querySelector('section')
+function moveSpot(){
+  targetWorld=s.n
+  const phase=Math.atan2(spot.b,spot.a)+(0.32+Math.random()*.36)*Math.PI*2
+  spot={a:Math.cos(phase)*.56,b:Math.sin(phase)*.5}
+  const weak=$('weak')
+  weak.style.left=(50+spot.a*50)+'%'
+  weak.style.top=(50+spot.b*50)+'%'
+}
+function popup(a,b,text,critical){
+  if(fire.childElementCount>=8)return
+  const node=document.createElement('div')
+  node.className=critical?'hit crit':'hit'
+  node.textContent=text
+  node.style.left=(50+36*a)+'%'
+  node.style.top=(50+40*b)+'%'
+  fire.append(node)
+  setTimeout(()=>node.remove(),800)
+}
+function shoot(a=0,b=0,reach=0){
   tick()
-  strike(s,a,b)
-  fx(490)
-  destroyed(hit(s,power(s)*factor()))
+  if(s.time>=expires)chain=0
+  const critical=reach>0&&targetWorld===s.n&&Math.hypot(a-spot.a,b-spot.b)<=reach
+  const shot=aimedShot(s,critical,chain)
+  if(critical){
+    chain=dps(s)?(chain+1)%3:0
+    expires=s.time+8000
+    moveSpot()
+  }
+  if(!shot.worlds)strike(s,a,b,-1,shot.salvo)
+  fx(shot.salvo?1200:critical?870:490)
+  popup(a,b,(shot.salvo?'SALVO ':critical?'4× ':'')+'+'+fmt(shot.damage),critical)
+  destroyed(shot.worlds)
   update()
   if(s.time-lastTapSave>500){save();lastTapSave=s.time}
 }
 let lastTapSave=0
 const fire=$('fire')
+fire.append($('weak'))
 let drag=null
 fire.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0)return
-  drag={start:e.clientX,last:e.clientX,moved:false}
+  const rect=fire.getBoundingClientRect()
+  const a=(e.clientX-rect.left)*2/rect.width-1,b=(e.clientY-rect.top)*2/rect.height-1
+  drag={start:e.clientX,startY:e.clientY,last:e.clientX,moved:false,a,b,reach:Math.max(.105,50/rect.width),repeat:performance.now()+400,fired:false}
   fire.setPointerCapture(e.pointerId)
 }
 fire.onpointermove=e=>{
   if(!drag||!e.isPrimary)return
-  if(Math.abs(e.clientX-drag.start)>5)drag.moved=true
+  if(Math.hypot(e.clientX-drag.start,e.clientY-drag.startY)>8)drag.moved=true
   if(drag.moved)turn(e.clientX-drag.last)
   drag.last=e.clientX
 }
@@ -77,15 +112,17 @@ fire.onpointerup=e=>{
   if(!drag||!e.isPrimary)return
   const rect=fire.getBoundingClientRect()
   const a=(e.clientX-rect.left)*2/rect.width-1,b=(e.clientY-rect.top)*2/rect.height-1
-  if(!drag.moved&&a*a+b*b<=1)shoot(a,b)
+  if(!drag.moved&&!drag.fired&&a*a+b*b<=1)shoot(a,b,Math.max(.105,50/rect.width))
   drag=null
 }
-fire.onpointercancel=()=>drag=null
-fire.onclick=e=>{if(!e.detail)shoot()}
+fire.oncontextmenu=e=>e.preventDefault()
+fire.onpointercancel=fire.onlostpointercapture=()=>drag=null
+window.addEventListener('blur',()=>drag=null)
+fire.onclick=e=>{if(!e.detail)shoot(spot.a,spot.b,.1)}
 document.onkeydown=e=>{
   if(e.code==='Space'&&!manual.open&&e.target===document.body){
     e.preventDefault()
-    shoot()
+    shoot(spot.a,spot.b,.1)
   }
 }
 $('boost').onclick=()=>{
@@ -127,7 +164,18 @@ function row(name,i,action){
   }
   list.append(el)
   const caption=el.querySelector('span')
-  rows.push((sub,cost,locked)=>{
+  const meter=document.createElement('i')
+  if(tab===0&&name!=='Tap amplifier'){
+    meter.className='meter'
+    caption.after(meter)
+  }
+  let previous
+  rows.push((sub,cost,locked,count)=>{
+    if(count!==previous){
+      previous=count
+      meter.style.setProperty('--pct',((count%10)*10)+'%')
+      meter.title=(10-count%10)+' until double output'
+    }
     labelText(caption,sub)
     if(button.disabled!==locked)button.disabled=locked
     labelText(button,cost)
@@ -136,27 +184,38 @@ function row(name,i,action){
 const order=[0,-1,...guns.slice(1).map((_,i)=>i+1)]
 function show(n){
   tab=n
+  $('shop').hidden=n!==0
   tabs.forEach((b,i)=>b.classList.toggle('active',i===n))
   list.replaceChildren()
   list.scrollTop=0
   rows=[]
   if(n===0){
-    for(const i of order)row(i<0?'Tap amplifier':guns[i][0],i+1,()=>buy(s,i))
-  }else if(n===1){
-    list.innerHTML='<small>Fleet research</small><p>Each planet yields one matter. Every reactor level multiplies tap and fleet damage by 1.5 for this run.</p>'
-    row('Fusion reactor',6,()=>{
-      if(s.matter>s.research){s.matter-=s.research+1;s.research++}
+    for(const i of order)row(i<0?'Tap amplifier':guns[i][0],i+1,()=>{
+      const bought=purchase(s,i,batch)
+      if(i>=0&&bought&&s.fleet[i]%10===0)notice(guns[i][0]+' · Double output')
     })
+  }else if(n===1){
+    list.innerHTML='<small>Research · Lasts this run</small>'
+    for(const [name,key,icon] of techs)row(name,icon,()=>upgrade(s,key))
+    list.insertAdjacentHTML('beforeend','<p>Every fifth world is a fortress. Break through its armour for three matter.</p>')
   }else{
     list.innerHTML='<small>The great collapse</small><p>Glass 10 worlds to gain your first entropy. Each entropy adds 50% permanent damage. Collapse resets all weapons, research and resources except entropy.</p>'
     row('Collapse',10,()=>{
       if(reward(s)&&confirm('Reset this run for '+reward(s)+' entropy?')){
         s=fresh(s.entropy+reward(s),s.total)
+        chain=expires=0
+        targetWorld=-1
         explode()
         show(0)
       }
     })
   }
+  update()
+}
+for(const id of ['single','batch'])$(id).onclick=()=>{
+  batch=id==='batch'
+  $('single').setAttribute('aria-pressed',String(!batch))
+  $('batch').setAttribute('aria-pressed',String(batch))
   update()
 }
 tabs.forEach((b,i)=>b.onclick=()=>show(i))
@@ -165,7 +224,16 @@ function labelText(node,value){
 }
 function update(){
   const w=world(s.n),left=hp(s)-s.damage,f=factor()
-  labelText($('sector'),'World '+String(s.n+1).padStart(3,'0')+'  /  '+w.type[0])
+  if(targetWorld!==s.n)moveSpot()
+  const fort=fortress(s.n)
+  field.classList.toggle('fort',fort)
+  labelText($('sector'),'World '+String(s.n+1).padStart(3,'0')+'  /  '+(fort?'Fortress · 3 ◆':w.type[0]))
+  if(s.time>=expires)chain=0
+  labelText($('hint'),chain?chain+'/3 · Target chain · '+Math.ceil((expires-s.time)/1000)+'s':dps(s)?'Hold to fire · 3 gold hits = salvo':'Tap planet · Gold target deals 4×')
+  tabs[1].classList.toggle('available',techs.some(([,key])=>s.matter>(s[key]??0)))
+  tabs[2].classList.toggle('available',reward(s)>0)
+  $('boost').classList.toggle('online',f>1)
+  if(s.ready>s.time)$('boost').style.setProperty('--charge',Math.max(0,100-(s.ready-s.time)/450)+'%')
   labelText($('planet'),w.name)
   $('bar').style.width=left/hp(s)*100+'%'
   labelText($('health'),fmt(Math.ceil(left))+' / '+fmt(hp(s)))
@@ -177,10 +245,14 @@ function update(){
   labelText($('boost'),f>1?'10× · '+Math.ceil((s.until-s.time)/1000)+'s':s.ready>s.time?'Cooling · '+Math.ceil((s.ready-s.time)/1000)+'s':'Overcharge ×10')
   if(tab===0)order.forEach((i,j)=>{
     const count=s.fleet[i]
-    const label=i<0?'Lv '+s.tap+' · +65% per tap':count+' owned · '+(count?fmt(output(s,i))+' DPS':'+'+fmt(guns[i][2]*power(s)/(3*1.65**s.tap))+' DPS')
-    rows[j](label,'ϟ '+fmt(price(s,i)),s.energy<price(s,i))
+    const label=i<0?'Lv '+s.tap+' · +65% base tap':count+' owned · '+(count?fmt(output(s,i)*f)+' DPS':'+'+fmt(guns[i][2]*(1+s.entropy*.5)*1.5**s.research*1.75**(s.command??0)*f)+' DPS')
+    const pack=bundle(s,i,batch)
+    rows[j](label,(batch&&pack.count?'×'+pack.count+'\n':'')+'ϟ '+fmt(pack.cost),!pack.count,count)
   })
-  if(tab===1)rows[0]('Lv '+s.research+' · ×'+fmt(1.5**s.research),'◆ '+(s.research+1),s.matter<=s.research)
+  if(tab===1)techs.forEach(([,key,,description],j)=>{
+    const level=s[key]??0
+    rows[j]('Lv '+level+' · '+description,'◆ '+(level+1),s.matter<=level)
+  })
   if(tab===2)rows[0](s.entropy+' entropy · '+s.n+' worlds','+'+reward(s)+' entropy',!reward(s))
 }
 let lastFrame=0,lastUI=0
@@ -189,7 +261,11 @@ function frame(t){
   requestAnimationFrame(frame)
   if(document.hidden||t-lastFrame<15)return
   lastFrame=t
-  tick()
+  if(drag&&!drag.moved&&t>=drag.repeat&&!manual.open){
+    shoot(drag.a,drag.b,drag.fired?0:drag.reach)
+    drag.fired=true
+    drag.repeat=t+245
+  }else tick()
   s.fleet.forEach((count,i)=>{
     if(count&&t>=next[i]){
       next[i]=t+guns[i][3]*1000/Math.min(count,3)
@@ -204,5 +280,5 @@ tick()
 show(0)
 requestAnimationFrame(frame)
 setInterval(()=>{if(!document.hidden)save()},3000)
-document.addEventListener('visibilitychange',()=>{tick();save()})
+document.addEventListener('visibilitychange',()=>{drag=null;tick();save()})
 window.addEventListener('pagehide',save)

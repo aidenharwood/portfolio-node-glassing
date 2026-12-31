@@ -24,9 +24,10 @@
       <div class="integrity">Integrity <span id="health"></span></div>
     </div>
     <button id="fire" aria-label="Fire at planet"></button>
+    <div id="weak" aria-hidden="true"><i></i></div>
     <div id="toast" role="status"></div>
     <div class="controls">
-      <div id="hint">Tap planet to fire · Drag to rotate</div>
+      <div id="hint">Hit the gold target for 4× damage</div>
       <div class="stats">
         <span>Per tap<strong id="power"></strong></span>
         <button id="boost">Overcharge</button>
@@ -36,15 +37,18 @@
   </section>
   <aside>
     <nav><button>Arsenal</button><button>Research</button><button>Collapse</button></nav>
+    <div id="shop"><span>Buy quantity</span><button id="single" aria-pressed="true">×1</button><button id="batch" aria-pressed="false">To next 10</button></div>
     <div id="list"></div>
   </aside>
 </main>
 <dialog>
   <button id="close" aria-label="Close">×</button>
   <small>Flight manual</small><h2>Glassing</h2>
-  <p>Tap the planet or press Space to fire. Drag sideways to turn it. Each point of damage earns one energy.</p>
+  <p>Tap the planet or press Space to fire. Hold to fire continuously or drag sideways to rotate. Each point of damage earns one energy.</p>
+  <p>Hit the gold target for 4× damage. Follow the target and land three target hits within eight seconds of each other to also fire two seconds of fleet damage. Regular shots never break your chain.</p>
   <p>Buy a plasma lance for automatic fire. Every ten of the same weapon doubles its output. Overcharge amplifies all damage tenfold for 15 seconds, once a minute.</p>
-  <p>Each shattered world grants one matter. Research boosts damage for this run. Collapse after ten worlds to earn permanent bonuses.</p>
+  <p>Every fifth world is a fortress worth three matter. Other worlds grant one. Research boosts damage for this run. Collapse after ten worlds to earn permanent bonuses.</p>
+  <p>To next 10 buys as many levels as you can afford up to the next multiple of ten. The doubling bonus applies to automated weapons.</p>
   <p id="record"></p><p id="storage">Saves on this device. Your fleet fights for up to eight hours away.</p>
   <a href="/">All games ↗</a>
 </dialog>
