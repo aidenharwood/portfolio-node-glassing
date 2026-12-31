@@ -98,13 +98,13 @@ function resize() {
   canvas.height=background.height=innerHeight*scale
   for(const c of [ctx,sky]) c.scale(scale,scale)
   const rand=random(123)
-  sky.fillStyle='#050610'
+  sky.fillStyle='#040812'
   sky.fillRect(0,0,innerWidth,innerHeight)
   glow(sky,x-r,y,r*2.6,'#16346588')
-  glow(sky,x+r,y,r*2.7,'#47257888')
+  glow(sky,x+r,y,r*2.7,'#3247737a')
   for(let i=0;i<260;i++){
     const a=rand()*innerWidth
-    glow(sky,a,y+(x-a)*.46+(rand()+rand()-1)*r*1.7,rand()*r*.78+3,i%3?'#773fbb09':'#489ace0b')
+    glow(sky,a,y+(x-a)*.46+(rand()+rand()-1)*r*1.7,rand()*r*.78+3,i%3?'#346c950b':'#489ace0b')
   }
   for(let i=0;i<innerWidth*innerHeight/470;i++){
     const a=rand()*innerWidth,b=rand()*innerHeight,z=rand()**5
@@ -119,10 +119,10 @@ function resize() {
   sky.stroke()
   sky.shadowColor='#65baff'
   sky.shadowBlur=22
-  sky.fillStyle='#3765a2'
+  sky.strokeStyle='#75cfff55'
   sky.beginPath()
   sky.arc(x,y,r-1,0,tau)
-  sky.fill()
+  sky.stroke()
   sky.shadowBlur=0
   // An eclipsed satellite and navigation ticks live on the static layer.
   sky.save()
@@ -331,10 +331,52 @@ const ships=colours.map((colour,i)=>{
 const ember=layer(36,36)
 glow(ember,18,18,18,'#ff993c')
 glow(ember,18,18,7,'#fff1a1')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const remnant=layer(288,288)
+let shards=[]
 let blast=-Infinity
+// Clip a square against the bisectors of nearby points to build irregular
+// fracture cells. Reuse the paths across worlds, even when the viewport changes.
+function crust(){
+  const rand=random(842)
+  const sites=Array.from({length:17},(_,i)=>{
+    const a=i*2.4,dist=Math.sqrt((i+.3)/17)
+    return [Math.cos(a)*dist,Math.sin(a)*dist]
+  })
+  return sites.map(([u,v])=>{
+    let poly=[[-1,-1],[1,-1],[1,1],[-1,1]]
+    for(const [a,b] of sites){
+      if(a===u&&b===v)continue
+      const side=([px,py])=>(px-(a+u)/2)*(a-u)+(py-(b+v)/2)*(b-v)
+      const next=[]
+      for(let i=0;i<poly.length;i++){
+        const p=poly[i],q=poly[(i+1)%poly.length],d=side(p),e=side(q)
+        if(d<=0)next.push(p)
+        if((d<=0)!==(e<=0)){
+          const t=d/(d-e)
+          next.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t])
+        }
+      }
+      poly=next
+    }
+    const cut=new Path2D()
+    for(const [px,py] of poly)cut.lineTo(px,py)
+    cut.closePath()
+    return {cut,u,v,speed:.8+rand()*.84,spin:(rand()-.5)*.68}
+  })
+}
 export function explode(){
   beams=[]
-  blast=performance.now()
+  const now=performance.now()
+  if(!size||now-blast<900||reduced.matches)return
+  blast=now
+  if(!shards.length)shards=crust()
+  if(gpu)gpu.draw(angle%tau,.78)
+  remnant.clearRect(0,0,288,288)
+  remnant.drawImage(globe,0,0,288,288)
+  for(const item of [globe,farRing.canvas,nearRing.canvas]){
+    item.animate([{opacity:0,transform:'scale(.82)'},{opacity:0,transform:'scale(.84)',offset:.22},{opacity:1,transform:'scale(1)'}],{duration:640,easing:'ease-out'})
+  }
   fragments=Array.from({length:54},()=>[Math.random()*tau,.3+Math.random()*1.45,blast])
 }
 function orbit(t,i){
@@ -366,6 +408,27 @@ export function render(s,t,dragging){
   if(!fort&&!beams.length&&!fragments.length&&!s.fleet.some(Boolean)&&!effectsVisible)return
   ctx.clearRect(0,0,innerWidth,innerHeight)
   effectsVisible=fort||!!(beams.length||fragments.length||s.fleet.some(Boolean))
+  const age=clamp((t-blast)/900)
+  if(age<.68&&shards.length&&!reduced.matches){
+    const f=age/.68
+    ctx.globalAlpha=(1-f*f)**2
+    for(const piece of shards){
+      ctx.save()
+      ctx.translate(x+piece.u*r*f*piece.speed,y+piece.v*r*f*piece.speed)
+      ctx.rotate(piece.spin*f)
+      ctx.scale(r,r)
+      ctx.beginPath()
+      ctx.arc(0,0,.995,0,tau)
+      ctx.clip()
+      ctx.clip(piece.cut)
+      ctx.drawImage(remnant.canvas,-1,-1,2,2)
+      ctx.strokeStyle='#ff8844'
+      ctx.lineWidth=.022
+      ctx.stroke(piece.cut)
+      ctx.restore()
+    }
+    ctx.globalAlpha=1
+  }
   if(fort){
     ctx.save()
     ctx.translate(x,y)
@@ -380,7 +443,7 @@ export function render(s,t,dragging){
     ctx.save()
     ctx.translate(a,b)
     ctx.rotate(Math.atan2(y-b,x-a))
-    const scale=Math.min(1,r/165)*(.78+Math.min(3,Math.floor(s.fleet[i]/10))*.13)
+    const scale=Math.min(1.12,r/136)*(.78+Math.min(3,Math.floor(s.fleet[i]/10))*.13)
     ctx.scale(scale,scale)
     ctx.drawImage(ships[i],-23,-20,48,40)
     ctx.restore()
@@ -391,7 +454,7 @@ export function render(s,t,dragging){
     const [a,b]=o.i<0?[x+r*1.75,y-r*1.55]:orbit(t,o.i)
     const endX=x+o.a*r,endY=y+o.b*r
     const f=clamp(1-(t-o.start)/380)
-    const colour=colours[o.i]??'#d788ff'
+    const colour=colours[o.i]??(s.until>s.time?'#ffbc4d':'#72e9ff')
     ctx.globalAlpha=f
     if(o.i>=0&&o.i%3===2)ctx.setLineDash([9,6])
     for(const [width,color] of [[13,colour+'32'],[4,colour],[1.3,'#ffffff']]){
@@ -403,8 +466,7 @@ export function render(s,t,dragging){
     const radius=32*f
     ctx.drawImage(ember.canvas,endX-radius,endY-radius,radius*2,radius*2)
   }
-  const age=clamp((t-blast)/900)
-  if(age<1){
+  if(age<1&&!reduced.matches){
     ctx.globalAlpha=(1-age)**2
     ring(x,y,r*(.45+age*1.6),'#ffe8ae',2+r*.075*(1-age))
     glow(ctx,x,y,r*1.34,'#ffae79')

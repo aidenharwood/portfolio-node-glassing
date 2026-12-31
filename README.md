@@ -29,3 +29,9 @@ The arsenal can buy one level or buy up to the next multiple of ten. Each ten of
 Tap the five markers above the planet to inspect your route, fortress rewards and current world ETA at base DPS. Ring arcs are cached separately in front of and behind the globe. Cyan comets offer optional energy for players in the foreground.
 
 After five lifetime clears, enable Auto Overcharge in Research. It respects the current cooldown and integrates repeated 15-second boosts without simulating individual frames. The eight-hour offline cap still applies. Collapse keeps the setting and starts the next run with one free plasma lance.
+
+## Interface and rendering
+
+The shop displays the incremental damage from the affordable quantity, including the next doubling milestone. Tap anywhere on an affordable row to buy it. The confirmation for Collapse previews the permanent multiplier.
+
+Planet break-up uses cached Voronoi cells and one snapshot of the outgoing globe. Reduced-motion mode skips the break-up and pulsing reticle. Onest and Tektur are hosted locally with their SIL Open Font Licences in site/.

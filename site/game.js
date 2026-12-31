@@ -1,27 +1,32 @@
-import {activate,autoUnlocked,collapse,cometValue,guns,world,fresh,hp,output,dps,power,reward,advance,techs,upgrade,fortress,bundle,purchase,aimedShot} from './model.js'
+import {marginal,activate,autoUnlocked,collapse,cometValue,guns,world,fresh,hp,dps,power,reward,advance,techs,upgrade,fortress,bundle,purchase,aimedShot} from './model.js'
 import {strike,explode,turn,render} from './scene.js'
 
 const $=id=>document.getElementById(id)
 const key='glassing.v1'
 let s=fresh(),tab=0,timer,audio,sound=false
+let floater
 try {s=JSON.parse(localStorage.getItem(key))||s} catch {}
 function save(){
   try{localStorage.setItem(key,JSON.stringify(s))}
   catch{$('storage').textContent='Storage unavailable. Progress will be lost on reload.'}
 }
 const compact=new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:1})
+const priceFormat=new Intl.NumberFormat('en-GB')
+const fmtPrice=v=>v<10000?priceFormat.format(v):fmt(v)
 const fmt=v=>v>=1e15?v.toExponential(2):compact.format(v)
 function notice(msg){
   $('toast').textContent=msg
   clearTimeout(timer)
-  timer=setTimeout(()=>$('toast').textContent='',3000)
+  timer=setTimeout(()=>$('toast').textContent='',1800)
 }
 function fx(freq,duration=.15){
   if(!sound)return
   const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime
+  osc.type=duration>.5?'triangle':'sine' 
   osc.frequency.value=freq
   osc.frequency.exponentialRampToValueAtTime(32,t+duration)
-  gain.gain.value=.085
+  gain.gain.value=.001
+  gain.gain.exponentialRampToValueAtTime(duration>.5?.24:.082,t+.006)
   gain.gain.exponentialRampToValueAtTime(.001,t+duration)
   osc.connect(gain).connect(audio.destination)
   osc.start();osc.stop(t+duration)
@@ -30,7 +35,7 @@ $('sound').onclick=()=>{
   audio??=new AudioContext()
   audio.resume()
   sound=!sound
-  $('sound').textContent=sound?'Sound on':'Sound off'
+  $('sound').setAttribute('aria-pressed',String(sound))
   fx(680)
 }
 const manual=$('manual'),atlas=$('atlas')
@@ -44,6 +49,8 @@ function bounty(count){
 }
 function destroyed(count){
   if(!count)return
+  fire.querySelectorAll('.hit').forEach(node=>node.remove())
+  floater=null
   explode()
   fx(135,.85)
   if(s.total>=5&&s.total-count<5)notice('Auto Overcharge unlocked in Research')
@@ -65,15 +72,19 @@ function moveSpot(){
   weak.style.left=(50+spot.a*50)+'%'
   weak.style.top=(50+spot.b*50)+'%'
 }
-function popup(a,b,text,critical){
-  if(fire.childElementCount>=8)return
+function popup(a,b,damage,critical,salvo){
+  const now=performance.now()
+  const same=floater&&now-floater.time<300&&Math.hypot(a-floater.a,b-floater.b)<.55
+  const total=same?damage+floater.total:damage
+  if(same)floater.node.remove()
   const node=document.createElement('div')
   node.className=critical?'hit crit':'hit'
-  node.textContent=text
-  node.style.left=(50+36*a)+'%'
-  node.style.top=(50+40*b)+'%'
+  node.textContent=(salvo?'SALVO ':same?'':critical?'4× ':'')+'+'+fmt(total)
+  node.style.left=(50+38*a+(a>0?-8:8))+'%'
+  node.style.top=(50+34*b)+'%'
   fire.append(node)
-  setTimeout(()=>node.remove(),800)
+  floater={a,b,total,node,time:now}
+  setTimeout(()=>node.remove(),580)
 }
 function shoot(a=0,b=0,reach=0){
   tick()
@@ -87,7 +98,7 @@ function shoot(a=0,b=0,reach=0){
   }
   if(!shot.worlds)strike(s,a,b,-1,shot.salvo)
   fx(shot.salvo?1200:critical?870:490)
-  popup(a,b,(shot.salvo?'SALVO ':critical?'4× ':'')+'+'+fmt(shot.damage),critical)
+  popup(a,b,shot.damage,critical,shot.salvo)
   destroyed(shot.worlds)
   update()
   if(s.time-lastTapSave>500){save();lastTapSave=s.time}
@@ -100,6 +111,14 @@ fire.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0)return
   const rect=fire.getBoundingClientRect()
   const a=(e.clientX-rect.left)*2/rect.width-1,b=(e.clientY-rect.top)*2/rect.height-1
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const point=document.createElement('i')
+    point.className='contact'
+    point.style.left=(50+50*a)+'%'
+    point.style.top=(50+50*b)+'%'
+    fire.append(point)
+    setTimeout(()=>point.remove(),220)
+  }
   drag={start:e.clientX,startY:e.clientY,last:e.clientX,moved:false,a,b,reach:Math.max(.105,50/rect.width),repeat:performance.now()+400,fired:false}
   fire.setPointerCapture(e.pointerId)
 }
@@ -121,7 +140,7 @@ fire.onpointercancel=fire.onlostpointercapture=()=>drag=null
 window.addEventListener('blur',()=>drag=null)
 fire.onclick=e=>{if(!e.detail)shoot(spot.a,spot.b,.1)}
 document.onkeydown=e=>{
-  if(e.code==='Space'&&!manual.open&&!atlas.open&&e.target===document.body){
+  if(e.code==='Space'&&!document.querySelector('dialog[open]')&&e.target===document.body){
     e.preventDefault()
     shoot(spot.a,spot.b,.1)
   }
@@ -154,9 +173,18 @@ function row(name,i,action){
   el.innerHTML='<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="color:hsl('+(174+i*24)+' 90% 78%)"><path d="'+paths[i]+'"/></svg><div>'+name+'<span></span></div><button class="cost"></button>'
   const button=el.querySelector('button')
   button.setAttribute('aria-label',name)
+  const title=el.querySelector('div')
+  const badge=document.createElement('em')
+  title.insertBefore(badge,title.firstElementChild)
+  el.addEventListener('click',e=>{
+    if(!button.contains(e.target)&&!button.disabled)button.click()
+  })
   button.onclick=()=>{
     tick()
     action()
+    if(el.isConnected&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      el.animate([{backgroundColor:'#205051'},{backgroundColor:'transparent'}],{duration:380})
+    }
     fx(740)
     update()
     save()
@@ -169,8 +197,10 @@ function row(name,i,action){
     caption.after(meter)
   }
   let previous
-  rows.push((sub,cost,locked,count)=>{
+  rows.push((sub,cost,locked,count,owned)=>{
+    labelText(badge,owned??'')
     if(count!==previous){
+      meter.hidden=!count
       previous=count
       meter.style.setProperty('--pct',((count%10)*10)+'%')
       meter.title=(10-count%10)+' until double output'
@@ -183,14 +213,15 @@ function row(name,i,action){
 const order=[0,-1,...guns.slice(1).map((_,i)=>i+1)]
 function show(n){
   tab=n
-  $('shop').hidden=n!==0
-  tabs.forEach((b,i)=>b.classList.toggle('active',i===n))
+  $('batch').hidden=n!==0
+  tabs.forEach((b,i)=>{b.classList.toggle('active',i===n);b.setAttribute('aria-pressed',String(i===n))})
   list.replaceChildren()
   list.scrollTop=0
   rows=[]
   if(n===0){
     for(const i of order)row(i<0?'Tap amplifier':guns[i][0],i+1,()=>{
       const bought=purchase(s,i,batch)
+      if(i===0&&bought&&s.fleet[0]===1)notice('Plasma lance online · Firing automatically')
       if(i>=0&&bought&&s.fleet[i]%10===0)notice(guns[i][0]+' · Double output')
     })
   }else if(n===1){
@@ -207,21 +238,29 @@ function show(n){
   }else{
     list.innerHTML='<small>The great collapse</small><p>Glass 10 worlds to gain your first entropy. Each entropy adds 50% permanent damage. Restart with one plasma lance. Keep entropy and automation. Other weapons, research and resources reset.</p>'
     row('Collapse',10,()=>{
-      if(reward(s)&&confirm('Reset this run for '+reward(s)+' entropy?')){
-        s=collapse(s)
-        chain=expires=0
-        targetWorld=-1
-        explode()
-        show(0)
-      }
+      if(!reward(s))return
+      $('offer').textContent='Gain '+reward(s)+' entropy and raise permanent damage from ×'+fmt(1+s.entropy*.5)+' to ×'+fmt(1+(s.entropy+reward(s))*.5)+'.'
+      $('reset').showModal()
     })
   }
   update()
 }
-for(const id of ['single','batch'])$(id).onclick=()=>{
-  batch=id==='batch'
-  $('single').setAttribute('aria-pressed',String(!batch))
+$('cancel').onclick=()=>$('reset').close()
+$('accept').onclick=()=>{
+  $('reset').close()
+  s=collapse(s)
+  chain=expires=0
+  targetWorld=-1
+  explode()
+  show(0)
+  notice('New run · Plasma lance online')
+  save()
+}
+$('batch').onclick=()=>{
+  batch=!batch
   $('batch').setAttribute('aria-pressed',String(batch))
+  $('batch').textContent=batch?'Buy 10':'Buy ×1'
+  notice(batch?'Buy up to the next multiple of 10':'Buy one at a time')
   update()
 }
 tabs.forEach((b,i)=>b.onclick=()=>show(i))
@@ -231,31 +270,47 @@ function labelText(node,value){
 function update(){
   const w=world(s.n),left=hp(s)-s.damage,f=factor()
   if(targetWorld!==s.n)moveSpot()
-  if(mapWorld!==s.n)drawRoute()
+  if(mapWorld!==s.n){
+    drawRoute()
+    $('trail').getAnimations().forEach(anim=>anim.cancel())
+    $('bar').getAnimations().forEach(anim=>anim.cancel())
+  }
   if(atlas.open)mapStatus()
   const fort=fortress(s.n)
   field.classList.toggle('fort',fort)
   labelText($('sector'),'World '+String(s.n+1).padStart(3,'0')+'  /  '+(fort?'Fortress · 3 ◆':w.type[0]))
   if(s.time>=expires)chain=0
-  labelText($('hint'),chain?chain+'/3 · Target chain · '+Math.ceil((expires-s.time)/1000)+'s':dps(s)?'Hold to fire · 3 gold hits = salvo':'Tap planet · Gold target deals 4×')
+  const armed=s.fleet.some(Boolean)
+  const hint=!armed
+    ? s.energy>=15?'Automatic fire ready · Buy your first lance':s.energy?'Plasma lance · '+Math.ceil(15-s.energy)+' more energy':'Tap to fire · Aim for gold for 4× damage'
+    :chain?(3-chain)+' more gold '+(chain===1?'hits':'hit')+' for a salvo · '+Math.ceil((expires-s.time)/1000)+'s'
+    :s.matter&&!s.research&&!s.command&&!s.link?'Spend matter in Research':fort?'Fortress · Worth 3 matter':'Hold to fire · 3 gold hits trigger a salvo'
+  labelText($('hint'),hint)
+  list.classList.toggle('starter',tab===0&&!armed&&s.energy>=15)
   tabs[1].classList.toggle('available',techs.some(([,key])=>s.matter>(s[key]??0)))
   tabs[2].classList.toggle('available',reward(s)>0)
   $('boost').classList.toggle('online',f>1)
   if(s.ready>s.time)$('boost').style.setProperty('--charge',Math.max(0,100-(s.ready-s.time)/450)+'%')
   labelText($('planet'),w.name)
-  $('bar').style.width=left/hp(s)*100+'%'
+  const progress=(left/hp(s)*100).toFixed(2)+'%'
+  if(progress!==lastProgress){
+    $('trail').style.width=$('bar').style.width=progress
+    lastProgress=progress
+  }
   labelText($('health'),fmt(Math.ceil(left))+' / '+fmt(hp(s)))
   labelText($('energy'),fmt(Math.floor(s.energy)))
   labelText($('matter'),fmt(s.matter))
   labelText($('power'),fmt(power(s)*f))
   labelText($('rate'),fmt(dps(s)*f))
   $('boost').disabled=s.ready>s.time
-  labelText($('boost'),(s.auto?'Auto · ':'')+(f>1?'10× · '+Math.ceil((s.until-s.time)/1000)+'s':s.ready>s.time?'Cooling · '+Math.ceil((s.ready-s.time)/1000)+'s':'Overcharge ×10'))
+  labelText($('boostLabel'),(s.auto?'Auto · ':'')+(f>1?'10× · '+Math.ceil((s.until-s.time)/1000)+'s':s.ready>s.time?'Cooling · '+Math.ceil((s.ready-s.time)/1000)+'s':'Overcharge ×10'))
   if(tab===0)order.forEach((i,j)=>{
-    const count=s.fleet[i]
-    const label=i<0?'Lv '+s.tap+' · +65% base tap':count+' owned · '+(count?fmt(output(s,i)*f)+' DPS':'+'+fmt(guns[i][2]*(1+s.entropy*.5)*1.5**s.research*1.75**(s.command??0)*f)+' DPS')
     const pack=bundle(s,i,batch)
-    rows[j](label,(batch&&pack.count?'×'+pack.count+'\n':'')+'ϟ '+fmt(pack.cost),!pack.count,count)
+    const quantity=pack.count||1
+    const count=i<0?s.tap:s.fleet[i]
+    const gain=marginal(s,i,quantity)*f
+    const label=i<0?'+'+(gain<100?Number(gain.toFixed(2)):fmt(gain))+' per tap':!armed&&i===0?'Automatic fire · +'+fmt(gain)+' DPS':'+'+fmt(gain)+' DPS'+(count&&count%10+quantity>=10?' · Double output':'')
+    rows[j](label,(batch&&pack.count?'×'+pack.count+' · ':'')+'ϟ '+fmtPrice(pack.cost),!pack.count,i<0?undefined:count,count?(i<0?'Lv ':'×')+count:'')
   })
   if(tab===1){
     const unlocked=autoUnlocked(s)
@@ -268,7 +323,7 @@ function update(){
   })
   if(tab===2)rows[0](s.entropy+' entropy · '+(10*(reward(s)+1)**2-s.n)+' worlds to next reward','+'+reward(s)+' entropy',!reward(s))
 }
-let mapWorld=-1
+let mapWorld=-1,lastProgress=''
 const regions=['Orion Drift','Cinder Belt','Veil Nebula','Frost Reach','Hollow Sun','Eventide']
 function drawRoute(){
   mapWorld=s.n

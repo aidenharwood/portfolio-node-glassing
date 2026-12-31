@@ -30,7 +30,11 @@ export const fortress = n => n%5===4
 export const hp = s => Math.round((fortress(s.n)?1.6:1)*240*1.39**Math.min(s.n,100)*(1+Math.max(0,s.n-100)*0.25)**3)
 export const price = (s,i,extra=0) => Math.ceil(i<0 ? 25*1.85**(s.tap+extra) : guns[i][1]*1.15**(s.fleet[i]+extra))
 export const mult = s => (1+s.entropy*0.5)*1.5**s.research
-export const output = (s,i) => mult(s)*1.75**(s.command??0)*guns[i][2]*s.fleet[i]*2**Math.floor(s.fleet[i]/10)
+export const output = (s,i,count=s.fleet[i]) => mult(s)*1.75**(s.command??0)*guns[i][2]*count*2**Math.floor(count/10)
+export function marginal(s,i,qty){
+  if(i<0)return mult(s)*3*1.65**s.tap*(1.65**qty-1)
+  return output(s,i,s.fleet[i]+qty)-output(s,i)
+}
 export const dps = s => guns.reduce((v,_,i)=>v+output(s,i),0)
 export const power = s => mult(s)*3*1.65**s.tap + (s.link??0)*.05*dps(s)
 export const reward = s => Math.floor(Math.sqrt(s.n/10))

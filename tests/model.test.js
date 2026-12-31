@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {activate,autoUnlocked,cometValue,collapse,fresh,hit,power,hp,buy,advance,reward,dps,aimedShot,upgrade,bundle,purchase} from '../site/model.js'
+import {marginal,activate,autoUnlocked,cometValue,collapse,fresh,hit,power,hp,buy,advance,reward,dps,aimedShot,upgrade,bundle,purchase} from '../site/model.js'
 
 test('five taps buy automation',()=>{
   const s=fresh()
@@ -108,4 +108,19 @@ test('collapse retains automation and starts a new fleet',()=>{
   assert.equal(cometValue(next),54)
   next.fleet[0]=5
   assert.equal(cometValue(next),113)
+})
+
+test('arsenal shows the actual gain, including milestones, bulk buys and linked damage',()=>{
+  const s=fresh(2)
+  s.command=2
+  s.link=2
+  s.fleet[0]=9
+  s.energy=90000
+  for(const i of [0,1,-1]){
+    const stat=i<0?power:dps
+    const gain=marginal(s,i,bundle(s,i,true).count)
+    const before=stat(s)
+    purchase(s,i,true)
+    assert.ok(Math.abs(stat(s)-before-gain)<1e-8)
+  }
 })
