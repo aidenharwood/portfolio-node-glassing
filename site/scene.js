@@ -5,10 +5,11 @@ const background=document.createElement('canvas'), sky=background.getContext('2d
 const globe=document.createElement('canvas'), surface=globe.getContext('2d')
 const section=document.querySelector('section'), fire=document.querySelector('#fire')
 let x,y,r,size,pixels,coords,texture,seed,angle=0,dirty=true,last=0
-const heat=new Uint8ClampedArray(1024*512)
+const W=1024,H=512
+const heat=new Uint8ClampedArray(W*H)
 let heatDirty=true
 let beams=[],fragments=[]
-const W=1024,H=512
+
 function random(seed) {
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 }
@@ -111,8 +112,10 @@ function drawGlobe(s) {
     if(!coords[p+4])continue
     const index=(Math.floor(coords[p+1])*W+((Math.floor(coords[p])+shift)&1023))
     const k=index*5,l=coords[p+2],rim=coords[p+3],night=texture[k+3]*(1-l)**4*(1-damage)
-    const crack=texture[k+4],burn=clamp((heat[index]+(damage*1.6-.61)*98-crack*.44)/95)
-    const lava=burn*(.38+.7*clamp(1-crack/32)+heat[index]/290)
+    const crack=texture[k+4], local=heat[index], rough=texture[k+2]*.18
+    const burn=clamp((local+damage*damage*154-crack*.52-rough)/82)
+    const edge=clamp(1-Math.abs(local-100-crack*.4-rough)/53)*clamp(1-texture[((index+48153)%524288)*5+4]/110)
+    const lava=burn*(.1+1.55*clamp(1-crack/32)+edge*1.3+clamp((local-218)/37)*.46)
     const light=(.115+l*1.12)*(1-burn*.96)*(1-damage*.6)
     const j=i*4
     d[j]=texture[k]*light+rim*99+night+lava*287+6
