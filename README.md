@@ -6,7 +6,7 @@ A touch-first orbital idle game for [the games portal](https://games.aidenharwoo
 
 Serve the static files with `python3 -m http.server 8080 -d site` and open http://localhost:8080/. Run `npm test` with Node 24. No external assets or runtime dependencies.
 
-The simulation in site/model.js integrates damage using elapsed time. The browser stores progress under glassing.v1 in localStorage, including up to 80 recent impacts. Offline time is capped at eight hours. The renderer projects seeded terrain onto a sphere using Canvas 2D. Firing effects are sampled independently of DPS.
+The simulation in site/model.js integrates damage using elapsed time. The browser stores progress under glassing.v1 in localStorage, including up to 80 recent impacts. Offline time is capped at eight hours. WebGL 2 projects seeded terrain onto a sphere with a lower-resolution Canvas 2D fallback. A worker prepares the next terrain while the current world is in play. Firing effects are sampled independently of DPS.
 
 ## Release
 

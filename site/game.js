@@ -57,8 +57,9 @@ function shoot(a=0,b=0){
   fx(490)
   destroyed(hit(s,power(s)*factor()))
   update()
-  save()
+  if(s.time-lastTapSave>500){save();lastTapSave=s.time}
 }
+let lastTapSave=0
 const fire=$('fire')
 let drag=null
 fire.onpointerdown=e=>{
@@ -125,10 +126,11 @@ function row(name,i,action){
     save()
   }
   list.append(el)
+  const caption=el.querySelector('span')
   rows.push((sub,cost,locked)=>{
-    el.querySelector('span').textContent=sub
-    button.disabled=locked
-    button.textContent=cost
+    labelText(caption,sub)
+    if(button.disabled!==locked)button.disabled=locked
+    labelText(button,cost)
   })
 }
 const order=[0,-1,...guns.slice(1).map((_,i)=>i+1)]
@@ -158,18 +160,21 @@ function show(n){
   update()
 }
 tabs.forEach((b,i)=>b.onclick=()=>show(i))
+function labelText(node,value){
+  if(node.textContent!==value)node.textContent=value
+}
 function update(){
   const w=world(s.n),left=hp(s)-s.damage,f=factor()
-  $('sector').textContent='World '+String(s.n+1).padStart(3,'0')+'  /  '+w.type[0]
-  $('planet').textContent=w.name
+  labelText($('sector'),'World '+String(s.n+1).padStart(3,'0')+'  /  '+w.type[0])
+  labelText($('planet'),w.name)
   $('bar').style.width=left/hp(s)*100+'%'
-  $('health').textContent=fmt(Math.ceil(left))+' / '+fmt(hp(s))
-  $('energy').textContent=fmt(Math.floor(s.energy))
-  $('matter').textContent=fmt(s.matter)
-  $('power').textContent=fmt(power(s)*f)
-  $('rate').textContent=fmt(dps(s)*f)
+  labelText($('health'),fmt(Math.ceil(left))+' / '+fmt(hp(s)))
+  labelText($('energy'),fmt(Math.floor(s.energy)))
+  labelText($('matter'),fmt(s.matter))
+  labelText($('power'),fmt(power(s)*f))
+  labelText($('rate'),fmt(dps(s)*f))
   $('boost').disabled=s.ready>s.time
-  $('boost').textContent=f>1?'10× · '+Math.ceil((s.until-s.time)/1000)+'s':s.ready>s.time?'Cooling · '+Math.ceil((s.ready-s.time)/1000)+'s':'Overcharge ×10'
+  labelText($('boost'),f>1?'10× · '+Math.ceil((s.until-s.time)/1000)+'s':s.ready>s.time?'Cooling · '+Math.ceil((s.ready-s.time)/1000)+'s':'Overcharge ×10')
   if(tab===0)order.forEach((i,j)=>{
     const count=s.fleet[i]
     const label=i<0?'Lv '+s.tap+' · +65% per tap':count+' owned · '+(count?fmt(output(s,i))+' DPS':'+'+fmt(guns[i][2]*power(s)/(3*1.65**s.tap))+' DPS')
@@ -182,7 +187,7 @@ let lastFrame=0,lastUI=0
 const next=guns.map(()=>0)
 function frame(t){
   requestAnimationFrame(frame)
-  if(t-lastFrame<32)return
+  if(document.hidden||t-lastFrame<15)return
   lastFrame=t
   tick()
   s.fleet.forEach((count,i)=>{

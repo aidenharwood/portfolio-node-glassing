@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --check site/game.js && node --check site/scene.js && node --test"
+    "test": "for file in site/*.js; do node --check $file || exit 1; done && node --test"
   }
 }
