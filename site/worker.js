@@ -1,5 +1,5 @@
 import {terrain} from './terrain.js'
 self.onmessage=({data})=>{
-  const map=terrain(data)
-  self.postMessage({seed:data.seed,map},[map.buffer])
+  const {rgb,lines}=terrain(data.world,data.opaque)
+  self.postMessage({seed:data.world.seed,rgb,lines},[rgb.buffer,lines.buffer])
 }

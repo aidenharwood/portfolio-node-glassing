@@ -1,14 +1,27 @@
 import {createGlobe} from './gpu.js'
-import {terrain} from './terrain.js'
 import {world,hp} from './model.js'
 const tau=Math.PI*2, clamp=x=>Math.min(1,Math.max(0,x))
 const canvas=document.querySelector('#space'), ctx=canvas.getContext('2d')
 const background=document.createElement('canvas'), sky=background.getContext('2d')
 let globe=document.createElement('canvas'),surface,gpu
 const section=document.querySelector('section'), fire=document.querySelector('#fire')
-let x,y,r,size,pixels,coords,texture,seed,angle=0,dirty=true,last=0
+let x,y,r,size,seed,angle=0,dirty=true,last=0
 const W=1024,H=512
-const heat=new Uint8ClampedArray(W*H)
+// Saves use the original 1024 x 512 coordinate space.
+const width=W/2,height=H/2
+function layer(w,h){
+  const canvas=document.createElement('canvas')
+  canvas.width=w
+  canvas.height=h
+  return canvas.getContext('2d')
+}
+const impacts=layer(width,height),stamp=layer(64,64),map=layer(width,height)
+const falloff=stamp.createRadialGradient(32,32,0,32,32,32)
+falloff.addColorStop(0,'white')
+falloff.addColorStop(.27,'white')
+falloff.addColorStop(1,'rgba(255,255,255,0)')
+stamp.fillStyle=falloff
+stamp.fillRect(0,0,64,64)
 let heatDirty=true
 let beams=[],fragments=[]
 
@@ -23,7 +36,7 @@ function glow(c,x,y,r,color) {
   c.fillRect(x-r,y-r,r*2,r*2)
 }
 canvas.before(background,globe)
-try {gpu=createGlobe(globe,W,H)} catch {}
+try {gpu=createGlobe(globe,width,height)} catch {}
 function software(){
   const fallback=document.createElement('canvas')
   globe.replaceWith(fallback)
@@ -32,7 +45,7 @@ function software(){
   gpu=null
 }
 if(!gpu)software()
-else globe.addEventListener('webglcontextlost',()=>{software();resize()})
+else globe.addEventListener('webglcontextlost',()=>{software();seed=null;prepared=null;resize()})
 function resize() {
   const scale=Math.min(devicePixelRatio,1.35)
   const box=section.getBoundingClientRect()
@@ -48,9 +61,9 @@ function resize() {
   sky.fillRect(0,0,innerWidth,innerHeight)
   glow(sky,x-r,y,r*2.6,'#16346588')
   glow(sky,x+r,y,r*2.7,'#47257888')
-  for(let i=0;i<700;i++){
+  for(let i=0;i<260;i++){
     const a=rand()*innerWidth
-    glow(sky,a,y+(x-a)*.46+(rand()+rand()-1)*r*1.7,rand()*r*.55+3,i%3?'#773fbb09':'#489ace0b')
+    glow(sky,a,y+(x-a)*.46+(rand()+rand()-1)*r*1.7,rand()*r*.78+3,i%3?'#773fbb09':'#489ace0b')
   }
   for(let i=0;i<innerWidth*innerHeight/470;i++){
     const a=rand()*innerWidth,b=rand()*innerHeight,z=rand()**5
@@ -70,71 +83,124 @@ function resize() {
   sky.arc(x,y,r-1,0,tau)
   sky.fill()
   sky.shadowBlur=0
-  size=Math.min(gpu?768:304,Math.ceil(r*2*Math.min(devicePixelRatio,2)))
+  size=Math.min(gpu?480:360,Math.ceil(r*2*Math.min(devicePixelRatio,2)))
   Object.assign(globe.style,{left:x-r+'px',top:y-r+'px',width:r*2+'px',height:r*2+'px'})
   globe.width=globe.height=size
   dirty=true
-  if(gpu)return
-  pixels=surface.createImageData(size,size)
-  coords=new Float32Array(size*size*5)
-  // Cache the orthographic projection, sunlight and atmosphere for every pixel.
-  for(let i=0;i<size*size;i++){
-    const a=(i%size+.5)*2/size-1,b=(Math.floor(i/size)+.5)*2/size-1
-    if(a*a+b*b>1)continue
-    const z=Math.sqrt(1-a*a-b*b)
-    coords.set([Math.atan2(a,z)*W/tau,(.5+Math.asin(b)/Math.PI)*H,
-      clamp(.19-.71*a-.63*b+.38*z), (1-z)**3, z],i*5)
-    pixels.data[i*4+3]=255
+  if(!gpu){
+    // Cache the lighting once. The CPU path only composites images during play.
+    shade=surface.createRadialGradient(size*.26,size*.23,0,size*.5,size*.5,size*.51)
+    shade.addColorStop(0,'#ffffff16')
+    shade.addColorStop(.6,'#04112355')
+    shade.addColorStop(.93,'#020420b0')
+    shade.addColorStop(1,'#85d9ffdd')
   }
-  dirty=true
 }
+let shade
 new ResizeObserver(resize).observe(section)
 
-// Prepare the next terrain while the current planet is still in play.
-let worker,prepared
+// Only one job in flight. Skip obsolete worlds when a strong fleet chains kills.
+let worker,prepared,pending=false,current=-1,ready=false
 try {
   worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
-  worker.onmessage=e=>{prepared=e.data}
+  worker.onmessage=({data})=>{
+    pending=false
+    if(data.seed===seed){
+      install(data)
+      prepare()
+    }else if(ready && data.seed===world(current+1).seed)prepared=data
+    else prepare()
+  }
   worker.onerror=()=>{worker.terminate();worker=null}
 } catch {}
-function drawGlobe(s) {
-  const shift=Math.floor(angle*W/tau),damage=s.damage/hp(s)
-  if(heatDirty){
-    heat.fill(0)
-    for(const [u,v,width] of s.scars) {
-      const stretch=Math.min(4,1/Math.sin(Math.PI*v/H))
-      const span=Math.ceil(width*stretch)
-      for(let j=Math.max(-width,-v);j<=Math.min(width,H-1-v);j++){
-        const row=(v+j)*W
-        for(let i=-span;i<=span;i++){
-          const squared=(i/stretch)**2+j*j
-          if(squared>width*width)continue
-          const index=row+((u+i)&1023)
-          heat[index]=Math.max(heat[index],(1-Math.sqrt(squared)/width)*350)
-        }
+function prepare(){
+  if(!worker||pending||prepared)return
+  pending=true
+  worker.postMessage({world:world(current+(ready?1:0)),opaque:!gpu})
+}
+function install(data){
+  if(gpu)gpu.terrain(data)
+  else {
+    // A WebGL context can be lost while the worker is producing a city-light alpha map.
+    map.putImageData(new ImageData(data.rgb,width,height),0,0)
+    map.globalCompositeOperation='destination-over'
+    map.fillStyle='#264466'
+    map.fillRect(0,0,width,height)
+    map.globalCompositeOperation='source-over'
+  }
+  dirty=ready=true
+}
+function startWorld(n){
+  current=n
+  const w=world(n)
+  seed=w.seed
+  ready=false
+  if(prepared?.seed===seed)install(prepared)
+  prepared=null
+  if(!ready){
+    // Immediate low-cost terrain, also usable if worker creation is blocked.
+    const rand=random(seed)
+    map.fillStyle='rgb('+w.type[1].join(',')+')'
+    map.fillRect(0,0,width,height)
+    map.fillStyle='rgb('+w.type[2].join(',')+')'
+    for(let i=0;i<16;i++){
+      const a=rand()*width,b=rand()*height
+      for(let j=0;j<18;j++){
+        map.beginPath()
+        map.arc(a+rand()*55-27,b+rand()*36-18,rand()*13,0,tau)
+        map.fill()
       }
     }
-    gpu?.heat(new Uint8Array(heat.buffer))
-    heatDirty=false
   }
-  if(gpu)return gpu.draw(angle%tau,damage)
-  const d=pixels.data
-  for(let i=0;i<size*size;i++){
-    const p=i*5
-    if(!coords[p+4])continue
-    const index=(Math.floor(coords[p+1])*W+((Math.floor(coords[p])+shift)&1023))
-    const k=index*5,l=coords[p+2],rim=coords[p+3],night=texture[k+3]*(1-l)**4*(1-damage)
-    const crack=texture[k+4], local=heat[index], rough=texture[k+2]*.18
-    const burn=clamp((local+damage*damage*154-crack*.52-rough)/82)
-    const edge=clamp(1-Math.abs(local-100-crack*.4-rough)/53)*clamp(1-texture[((index+48153)%524288)*5+4]/110)
-    const lava=burn*(.1+1.55*clamp(1-crack/32)+edge*1.3+clamp((local-218)/37)*.46)
-    const light=(.115+l*1.12)*(1-burn*.96)*(1-damage*.6)
-    const j=i*4
-    d[j]=texture[k]*light+rim*99+night+lava*287+6
-    d[j+1]=texture[k+1]*light+rim*180+night*.7+lava*92+3
-    d[j+2]=texture[k+2]*light+rim*290+night*.27+lava*18+18
+  prepare()
+  if(gpu&&!ready)gpu.preview(map.canvas)
+  dirty=heatDirty=true
+}
+function paintImpacts(s){
+  // Keep alpha opaque so WebGL reads the gradient intensity even after unpremultiplication.
+  impacts.fillStyle='black'
+  impacts.fillRect(0,0,width,height)
+  for(const [u,v,radius] of s.scars){
+    const span=radius*Math.min(4,1/Math.sin(Math.PI*v/H))
+    const left=(u-span)/2,top=(v-radius)/2
+    impacts.drawImage(stamp.canvas,left,top,span,radius)
+    if(left<0||left+span>width)
+      impacts.drawImage(stamp.canvas,left+(left<0?width:-width),top,span,radius)
   }
-  surface.putImageData(pixels,0,0)
+  gpu.heat(impacts.canvas)
+  heatDirty=false
+}
+function drawSoftware(s,damage){
+  const half=size/2,offset=((angle/tau+.75)%1+1)%1*width
+  surface.save()
+  surface.beginPath()
+  surface.arc(half,half,half,0,tau)
+  surface.clip()
+  // Wrap half the atlas across the visible hemisphere, using native canvas blits.
+  const left=-offset*size*2/width
+  surface.drawImage(map.canvas,left,0,size*2,size)
+  surface.drawImage(map.canvas,left+size*2,0,size*2,size)
+  surface.fillStyle=shade
+  surface.fillRect(0,0,size,size)
+  surface.fillStyle='rgba(218,54,12,'+damage*damage*.7+')'
+  surface.fillRect(0,0,size,size)
+  for(const [u,v,radius] of s.scars){
+    const lon=u*tau/W-angle,lat=(v/H-.5)*Math.PI
+    if(Math.cos(lon)<0)continue
+    const a=half*(1+Math.sin(lon)*Math.cos(lat)),b=half*(1+Math.sin(lat))
+    const span=radius*size*Math.PI/W
+    surface.drawImage(crater.canvas,a-span,b-span,span*2,span*2)
+  }
+  surface.restore()
+}
+const crater=layer(64,64)
+glow(crater,32,32,32,'#ff752b')
+glow(crater,32,32,21,'#320808')
+function drawGlobe(s) {
+  const damage=s.damage/hp(s)
+  if(!gpu)return drawSoftware(s,damage)
+  if(heatDirty)paintImpacts(s)
+  gpu.draw(angle%tau,damage)
 }
 export function turn(dx){angle-=dx/r;dirty=true}
 export function strike(s,a,b,i=-1) {
@@ -149,7 +215,7 @@ export function strike(s,a,b,i=-1) {
 }
 export function explode(){
   beams=[]
-  fragments=Array.from({length:140},()=>[Math.random()*tau,Math.random()*1.7,performance.now()])
+  fragments=Array.from({length:54},()=>[Math.random()*tau,Math.random()*1.7,performance.now()])
 }
 function orbit(t,i){
   const a=t*.00028*(i%2?-1:1)+i*2.4
@@ -159,20 +225,12 @@ let effectsVisible=false
 let lastDraw=-Infinity,previousShift=-1,previousDamage=-1
 export function render(s,t,dragging){
   if(!size)return
-  const w=world(s.n)
-  if(seed!==w.seed){
-    seed=w.seed
-    texture=prepared?.seed===seed?prepared.map:terrain(w)
-    prepared=null
-    worker?.postMessage(world(s.n+1))
-    gpu?.terrain(texture)
-    dirty=heatDirty=true
-  }
+  if(s.n!==current||seed===null)startWorld(s.n)
   if(!dragging)angle+=Math.min(80,t-last)*.000083
   last=t
   const shift=Math.floor(angle*W/tau)
   const damage=Math.round(s.damage/hp(s)*255)
-  if((gpu && (!dragging||dirty||damage!==previousDamage)) || (!gpu && (dirty||shift!==previousShift||damage!==previousDamage)&&t-lastDraw>=45)){
+  if(dirty||damage!==previousDamage||shift!==previousShift||(!dragging&&t-lastDraw>=32)){
     drawGlobe(s)
     previousShift=shift
     previousDamage=damage

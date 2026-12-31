@@ -11,3 +11,9 @@ The simulation in site/model.js integrates damage using elapsed time. The browse
 ## Release
 
 Push to main to run tests and call portfolio-games' reusable deployment workflow. The non-root nginx image serves relative URLs behind Traefik. The workflow publishes game.yaml to portfolio-helm-website and Argo CD applies the chart. On first release, set the GHCR package to public and rerun the release job. The cover lives in portfolio-games at public/covers/glassing.webp.
+
+## Testing without a JIT
+
+Run the development server above. With Playwright and Chromium installed, run `node tools/benchmark.cjs` in another terminal. Set CHROMIUM_PATH to use a system browser. Each run loads 80 scars and ten active weapon classes in an isolated context. The script measures JavaScript callback time over 3.2 seconds, first with WebGL allowed, then disabled. These timings exclude GPU presentation and do not predict a particular phone's frame rate.
+
+The default renderer draws cached crater stamps and uses a 512 × 256 terrain atlas. A worker builds detailed maps for the current and upcoming worlds. The opening preview stays interactive while it works. Production builds place the modules and worker in a content-versioned directory.

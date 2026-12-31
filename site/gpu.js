@@ -1,5 +1,5 @@
 // The terrain and crack maps are constant for a whole world. Only upload
-// the single-channel impact texture when a weapon hits.
+// the impact canvas when a weapon hits.
 export function createGlobe(canvas, width, height) {
   const gl=canvas.getContext('webgl2',{alpha:true,depth:false,antialias:false})
   if(!gl)return null
@@ -23,7 +23,7 @@ export function createGlobe(canvas, width, height) {
     precision highp float;
     in vec2 pos;
     uniform sampler2D terrain,cracks,heat;
-    uniform float angle,damage;
+    uniform float angle,damage,preview;
     out vec4 color;
     float sat(float x){return clamp(x,0.,1.);}
     void main(){
@@ -40,7 +40,7 @@ export function createGlobe(canvas, width, height) {
       float lava=burn*(.1+1.55*sat(1.-crack/32.)+edge*1.3+sat((impact-218.)/37.)*.46);
       float l=sat(.19+dot(vec3(pos,z),vec3(-.71,-.63,.38)));
       float light=(.115+l*1.12)*(1.-burn*.96)*(1.-damage*.6);
-      float night=base.a*pow(1.-l,4.)*(1.-damage);
+      float night=(1.-preview)*base.a*pow(1.-l,4.)*(1.-damage);
       float rim=pow(1.-z,3.);
       vec3 rgb=base.rgb*light+night*vec3(1.,.7,.27)
         +(rim*vec3(99.,180.,290.)+lava*vec3(287.,92.,18.)+vec3(6.,3.,18.))/255.;
@@ -61,19 +61,20 @@ export function createGlobe(canvas, width, height) {
     gl.uniform1i(uniform(name),unit)
     return data=>{
       gl.activeTexture(gl.TEXTURE0+unit)
-      gl.texSubImage2D(target,0,0,0,width,height,rgba?gl.RGBA:gl.RED,gl.UNSIGNED_BYTE,data)
+      if(!ArrayBuffer.isView(data))gl.texSubImage2D(target,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      else gl.texSubImage2D(target,0,0,0,width,height,rgba?gl.RGBA:gl.RED,gl.UNSIGNED_BYTE,data)
     }
   }
-  const base=map('terrain',0,true),cracks=map('cracks',1),heat=map('heat',2)
+  const base=map('terrain',0,true),cracks=map('cracks',1),heat=map('heat',2,true)
   return {
-    terrain(data){
-      const rgb=new Uint8Array(width*height*4),lines=new Uint8Array(width*height)
-      for(let i=0;i<lines.length;i++){
-        const j=i*5,k=i*4
-        rgb[k]=data[j];rgb[k+1]=data[j+1];rgb[k+2]=data[j+2];rgb[k+3]=data[j+3]
-        lines[i]=data[j+4]
-      }
-      base(rgb)
+    preview(canvas){
+      gl.uniform1f(uniform('preview'),1)
+      base(canvas)
+      cracks(new Uint8Array(width*height).fill(128))
+    },
+    terrain({rgb,lines}){
+      gl.uniform1f(uniform('preview'),0)
+      base(new Uint8Array(rgb.buffer))
       cracks(lines)
     },
     heat,
